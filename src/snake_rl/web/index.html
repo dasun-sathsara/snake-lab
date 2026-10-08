@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en" class="wa-dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101214" />
+    <title>Snake Lab</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23101214'/%3E%3Cpath d='M8 22h12V10h-8v6h12' fill='none' stroke='%23b6e383' stroke-width='4'/%3E%3C/svg%3E"
+    />
+    <link
+      rel="stylesheet"
+      href="/vendor/webawesome/styles/themes/default.css"
+    />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/vendor/chart.js" defer></script>
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <header class="app-header">
+      <a class="brand" href="/" aria-label="Snake Lab home">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 19h12V5H8v7h12" />
+        </svg>
+        <span>Snake Lab</span>
+      </a>
+      <nav class="workspace-nav" aria-label="Workspace">
+        <wa-button
+          class="nav-button active"
+          data-view="play"
+          appearance="plain"
+          size="s"
+          >Environment</wa-button
+        >
+        <wa-button
+          class="nav-button"
+          data-view="train"
+          appearance="plain"
+          size="s"
+          >Training</wa-button
+        >
+      </nav>
+      <wa-button
+        id="appearance-toggle"
+        class="appearance-toggle"
+        appearance="plain"
+        size="s"
+        title="Switch to light mode"
+        >Light</wa-button
+      >
+      <div class="connection" role="status">
+        <span id="connection-dot" class="status-dot"></span
+        ><span id="connection-label">Connecting</span>
+      </div>
+    </header>
+    <main class="app-shell">
+      <section id="play-view" aria-label="Environment">
+        <div class="workspace-grid">
+          <aside class="sidebar">
+            <section class="panel control-panel" aria-label="Game controls">
+              <div class="panel-heading"><h1>Controller</h1></div>
+              <div class="panel-content">
+                <div
+                  class="mode-switch"
+                  role="group"
+                  aria-label="Game controller"
+                >
+                  <wa-button
+                    data-mode="manual"
+                    class="selected"
+                    appearance="plain"
+                    size="s"
+                    >Manual</wa-button
+                  >
+                  <wa-button data-mode="checkpoint" appearance="plain" size="s"
+                    >Network</wa-button
+                  >
+                </div>
+                <wa-select
+                  class="field"
+                  label="Board"
+                  size="s"
+                  id="play-size"
+                  value="20"
+                  ><wa-option value="10">10 × 10</wa-option
+                  ><wa-option value="20">20 × 20</wa-option></wa-select
+                >
+                <wa-slider
+                  class="field speed-field"
+                  id="play-speed"
+                  label="Speed"
+                  min="3"
+                  max="20"
+                  value="8"
+                  size="s"
+                  with-tooltip
+                  ><span slot="label" class="speed-label"
+                    >Speed
+                    <output id="speed-value" for="play-speed"
+                      >8 Hz</output
+                    ></span
+                  ></wa-slider
+                >
+                <div id="policy-picker" hidden>
+                  <wa-select class="field" label="Run" size="s" id="policy-run"
+                    ><wa-option value="">No runs</wa-option></wa-select
+                  >
+                  <wa-select
+                    class="field"
+                    label="Checkpoint"
+                    size="s"
+                    id="policy-checkpoint"
+                    ><wa-option value="">No checkpoints</wa-option></wa-select
+                  >
+                </div>
+                <div class="action-row">
+                  <wa-button
+                    id="start-game"
+                    class="primary"
+                    variant="brand"
+                    size="s"
+                    >Start</wa-button
+                  >
+                  <wa-button
+                    id="pause-game"
+                    appearance="outlined"
+                    size="s"
+                    disabled
+                    >Pause</wa-button
+                  >
+                </div>
+                <div id="keyboard-help" class="shortcuts">
+                  <span><kbd>↑ ↓ ← →</kbd><span>Move</span></span>
+                  <span><kbd>Space</kbd><span>Pause</span></span>
+                  <span><kbd>R</kbd><span>Restart</span></span>
+                </div>
+                <div id="q-panel" class="q-panel" hidden>
+                  <h2>Q-values</h2>
+                  <div id="q-values" class="q-values"></div>
+                </div>
+              </div>
+            </section>
+          </aside>
+          <section class="panel arena-panel" aria-label="Snake game">
+            <div class="panel-heading">
+              <h2>Board</h2>
+              <div class="instrument-meta">
+                <span id="board-label">20 × 20</span>
+              </div>
+            </div>
+            <div class="board-surround">
+              <div class="board-stage" id="play-stage">
+                <canvas
+                  id="play-canvas"
+                  tabindex="0"
+                  role="img"
+                  aria-label="Snake board. Arrow keys or WASD to move. Swipe on touch screens."
+                ></canvas>
+                <div class="board-overlay" id="play-overlay">
+                  <strong>Ready</strong>
+                </div>
+              </div>
+            </div>
+            <dl class="game-stats">
+              <div>
+                <dt>Score</dt>
+                <dd id="play-score">00</dd>
+              </div>
+              <div>
+                <dt>Length</dt>
+                <dd id="play-length">03</dd>
+              </div>
+              <div>
+                <dt>Moves</dt>
+                <dd id="play-steps">00</dd>
+              </div>
+              <div>
+                <dt>Best</dt>
+                <dd id="play-best">00</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+        <wa-details
+          class="inspector"
+          id="observation-details"
+          summary="Observation channels"
+        >
+          <div class="channel-list" id="input-channels"></div>
+        </wa-details>
+      </section>
+      <section id="train-view" aria-label="Training" hidden>
+        <div class="training-toolbar">
+          <wa-select class="run-selector" label="Run" id="history-run" size="s"
+            ><wa-option value="">New run</wa-option></wa-select
+          >
+          <span class="run-status" id="train-status" role="status">Idle</span>
+        </div>
+        <div class="workspace-grid training-grid">
+          <aside class="sidebar training-sidebar">
+            <section
+              class="panel experiment-panel"
+              aria-label="Training configuration"
+            >
+              <div class="panel-heading">
+                <h1>Configuration</h1>
+              </div>
+              <form id="train-form" class="panel-content">
+                <wa-select
+                  class="field"
+                  label="Board"
+                  size="s"
+                  id="train-size"
+                  value="20"
+                  ><wa-option value="10">10 × 10</wa-option
+                  ><wa-option value="20">20 × 20</wa-option></wa-select
+                >
+                <wa-input
+                  class="field"
+                  label="Steps"
+                  size="s"
+                  id="train-steps"
+                  type="number"
+                  min="100"
+                  max="5000000"
+                  step="100"
+                  value="100000"
+                  required
+                ></wa-input>
+                <wa-details class="parameters" summary="Hyperparameters">
+                  <div class="parameter-fields">
+                    <wa-input
+                      class="field"
+                      label="Learning rate"
+                      size="s"
+                      id="train-lr"
+                      type="number"
+                      min="0.000001"
+                      max="0.01"
+                      step="0.000001"
+                      value="0.0003"
+                      required
+                    ></wa-input>
+                    <wa-input
+                      class="field"
+                      label="Seed"
+                      size="s"
+                      id="train-seed"
+                      type="number"
+                      min="0"
+                      max="2147483647"
+                      value="42"
+                      required
+                    ></wa-input>
+                    <wa-input
+                      class="field"
+                      label="Discount γ"
+                      size="s"
+                      id="train-gamma"
+                      type="number"
+                      min="0.8"
+                      max="0.999"
+                      step="0.001"
+                      value="0.99"
+                      required
+                    ></wa-input>
+                    <wa-select
+                      class="field"
+                      label="Batch size"
+                      size="s"
+                      id="train-batch"
+                      value="64"
+                      ><wa-option value="16">16</wa-option
+                      ><wa-option value="32">32</wa-option
+                      ><wa-option value="64">64</wa-option
+                      ><wa-option value="128">128</wa-option></wa-select
+                    >
+                    <wa-input
+                      class="field"
+                      label="Replay capacity"
+                      size="s"
+                      id="train-capacity"
+                      type="number"
+                      min="128"
+                      max="20000"
+                      step="1"
+                      value="10000"
+                      required
+                    ></wa-input>
+                    <wa-input
+                      class="field"
+                      label="Checkpoint interval"
+                      size="s"
+                      id="train-checkpoint"
+                      type="number"
+                      min="100"
+                      max="100000"
+                      step="100"
+                      value="10000"
+                      required
+                    ></wa-input>
+                    <wa-switch id="train-double" checked size="s"
+                      >Double DQN</wa-switch
+                    >
+                    <wa-switch id="train-shaping" checked size="s"
+                      >Reward shaping</wa-switch
+                    >
+                  </div>
+                </wa-details>
+                <div class="action-row">
+                  <wa-button
+                    class="primary"
+                    variant="brand"
+                    size="s"
+                    type="submit"
+                    id="start-training"
+                    >Start</wa-button
+                  >
+                  <wa-button
+                    appearance="outlined"
+                    size="s"
+                    id="stop-training"
+                    type="button"
+                    disabled
+                    >Stop</wa-button
+                  >
+                </div>
+                <wa-switch
+                  id="train-render"
+                  class="render-control"
+                  checked
+                  size="s"
+                  >Live rendering</wa-switch
+                >
+                <div class="run-detail" id="run-detail" role="status"></div>
+              </form>
+            </section>
+            <section class="panel sample-panel" aria-label="Training sample">
+              <div class="panel-heading">
+                <h2>Sample</h2>
+                <span id="live-badge" class="instrument-meta">Idle</span>
+              </div>
+              <div class="sample-content">
+                <div class="board-stage training-stage">
+                  <canvas
+                    id="train-canvas"
+                    role="img"
+                    aria-label="Current training episode"
+                  ></canvas>
+                  <div class="board-overlay small-overlay" id="train-overlay">
+                    <strong>Idle</strong>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </aside>
+          <div class="training-main">
+            <dl class="metric-grid">
+              <div>
+                <dt>Steps</dt>
+                <dd>
+                  <span id="metric-steps">0</span>
+                  <small id="metric-progress">0 / 0</small>
+                  <div class="progress-track">
+                    <i id="training-progress"></i>
+                  </div>
+                </dd>
+              </div>
+              <div>
+                <dt>Mean score</dt>
+                <dd>
+                  <span id="metric-score">—</span> <small>100 episodes</small>
+                </dd>
+              </div>
+              <div>
+                <dt>Evaluation</dt>
+                <dd>
+                  <span id="metric-eval">—</span>
+                  <small>Greedy · 5 seeds</small>
+                </dd>
+              </div>
+              <div>
+                <dt>Exploration ε</dt>
+                <dd>
+                  <span id="metric-epsilon">100%</span>
+                  <small id="metric-throughput">0 steps/s</small>
+                </dd>
+              </div>
+            </dl>
+            <section class="panel chart-panel" aria-label="Score chart">
+              <div class="panel-heading">
+                <h2>Score</h2>
+                <div class="chart-legend">
+                  <span><i class="training-key"></i>Training</span
+                  ><span><i class="evaluation-key"></i>Evaluation</span>
+                </div>
+              </div>
+              <div class="chart-wrap large">
+                <canvas
+                  id="score-chart"
+                  aria-label="Training and evaluation score over environment steps"
+                  role="img"
+                ></canvas>
+                <div class="empty-chart" id="empty-chart">No data</div>
+              </div>
+            </section>
+            <div class="chart-pair">
+              <section class="panel chart-panel">
+                <div class="panel-heading"><h2>Loss</h2></div>
+                <div class="chart-wrap">
+                  <canvas
+                    id="loss-chart"
+                    aria-label="Huber loss and absolute temporal difference error"
+                    role="img"
+                  ></canvas>
+                </div>
+              </section>
+              <section class="panel chart-panel">
+                <div class="panel-heading">
+                  <h2>Exploration / episode length</h2>
+                </div>
+                <div class="chart-wrap">
+                  <canvas
+                    id="behavior-chart"
+                    aria-label="Exploration probability and mean episode length"
+                    role="img"
+                  ></canvas>
+                </div>
+              </section>
+            </div>
+            <wa-details class="diagnostics" summary="Diagnostics"
+              ><dl class="diagnostic-values">
+                <div>
+                  <dt>Episodes</dt>
+                  <dd id="metric-episodes">0</dd>
+                </div>
+                <div>
+                  <dt>Best score</dt>
+                  <dd id="metric-best">0</dd>
+                </div>
+                <div>
+                  <dt>Mean Q</dt>
+                  <dd id="metric-q">—</dd>
+                </div>
+                <div>
+                  <dt>Updates</dt>
+                  <dd id="metric-updates">0</dd>
+                </div>
+              </dl></wa-details
+            >
+            <section
+              class="panel checkpoint-panel"
+              aria-label="Saved checkpoints"
+            >
+              <div class="panel-heading"><h2>Checkpoints</h2></div>
+              <div id="checkpoint-list" class="checkpoint-list">
+                <div class="empty-state">No checkpoints</div>
+              </div>
+              <wa-details class="run-config" summary="Run configuration"
+                ><p id="saved-config"></p
+              ></wa-details>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+    <div id="toast" class="toast" role="alert" hidden></div>
+  </body>
+</html>
