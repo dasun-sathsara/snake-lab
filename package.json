@@ -1,0 +1,11 @@
+{
+  "name": "snake-rl-ui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Locally served Web Awesome primitives and Chart.js; native JavaScript modules.",
+  "dependencies": {
+    "@awesome.me/webawesome": "3.14.0",
+    "chart.js": "4.5.1"
+  },
+  "type": "module"
+}
