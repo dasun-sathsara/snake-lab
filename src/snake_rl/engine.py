@@ -104,7 +104,8 @@ class SnakeGame:
         if self.starvation and self.steps_without_food >= self.hunger_limit:
             self.done, self.reason = True, "starvation"
             return StepResult(-10, True, reason=self.reason)
-        return StepResult(10 if ate else 0, False, ate=ate)
+        # A small time cost discourages wasting moves without collecting food.
+        return StepResult(10 if ate else -0.01, False, ate=ate)
 
     def snapshot(self) -> dict:
         return {
