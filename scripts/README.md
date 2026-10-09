@@ -21,7 +21,7 @@ Copy checkpoints back as they are produced, then release the VM:
 
 ```sh
 colab download -s snake-rl /content/snake-rl-run/checkpoints/step-001000000.pt \
-  ~/Home/data/snake-rl/snake-rl-run/checkpoints/step-001000000.pt
+  "$SNAKE_RL_DATA_DIR/snake-rl-run/checkpoints/step-001000000.pt"
 colab stop -s snake-rl
 ```
 

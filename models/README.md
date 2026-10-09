@@ -15,7 +15,7 @@ Those fifty games averaged 8.5 food, with a best of 29 and a median of 7.5. Trai
 The app reads runs from `$SNAKE_RL_DATA_DIR`. Copy the three files into a run directory, then reload the page:
 
 ```sh
-run_dir="$HOME/data/snake-rl/20261010-204000-l4"
+run_dir="$SNAKE_RL_DATA_DIR/20261010-204000-l4"
 mkdir -p "$run_dir/checkpoints"
 cp models/snake-20x20-1m.pt "$run_dir/checkpoints/"
 cp models/config.json models/checkpoints.json "$run_dir/"

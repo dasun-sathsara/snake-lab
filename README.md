@@ -310,12 +310,14 @@ A GPU finishes long runs sooner. [`scripts/colab_train.py`](scripts/colab_train.
 
 ## Files and saved runs
 
+`run.sh` keeps the runtime and data outside the checkout, next to the project by default. `SNAKE_RL_RUNTIME_DIR`, `SNAKE_RL_DATA_DIR`, and `SNAKE_RL_FONT_DIR` select other locations.
+
 ```text
-~/Home/code/snake-rl/                 Source, README, launcher, lockfiles
-~/Home/code/snake-rl/models/          Trained network and its configuration
-~/Home/code/snake-rl/experiments/     Example JSON configurations
-~/Home/playground/snake-rl-runtime/   Python environment and UI dependencies
-~/Home/data/snake-rl/                 Networks, settings, metrics, logs
+<project>/                            Source, README, launcher, lockfiles
+<project>/models/                     Trained network and its configuration
+<project>/experiments/                Example JSON configurations
+<runtime dir>/                        Python environment and UI dependencies
+<data dir>/                           Networks, settings, metrics, logs
 ```
 
 Each run has its own data directory. `config.json` stores settings, `status.json` stores progress, and `metrics.jsonl` stores chart history. Networks are in `checkpoints/*.pt`, indexed by `checkpoints.json`. `control.json` and `frame.json` carry rendering settings and samples. App-started runs also have `worker.log` for output and errors.
@@ -325,9 +327,9 @@ Checkpoints save weights, settings, step, and evaluation results. They omit repl
 <details>
 <summary>Fonts and alternate locations</summary>
 
-The interface uses Studio Feixen Sans and Geist Mono. Local fonts live in `~/Home/data/fonts/snake-rl/` as `studio-feixen-sans.woff2` and `geist-mono.ttf`. Supply these files on another machine, or use system fallbacks. Font binaries are outside the repository. Light / Dark appearance is remembered in browser storage.
+The interface uses Studio Feixen Sans and Geist Mono. Local fonts live in the font directory as `studio-feixen-sans.woff2` and `geist-mono.ttf`. Supply these files on another machine, or use system fallbacks. Font binaries are outside the repository. Light / Dark appearance is remembered in browser storage.
 
-`run.sh` derives data and runtime locations from the project being under `Home/code/`. For other locations, set `SNAKE_RL_RUNTIME_DIR` and `SNAKE_RL_DATA_DIR`, using the same values for setup and later commands. `SNAKE_RL_FONT_DIR` selects another font directory.
+Set `SNAKE_RL_RUNTIME_DIR` and `SNAKE_RL_DATA_DIR` to choose where the environment and runs live, and use the same values for setup and later commands. `SNAKE_RL_FONT_DIR` selects the font directory.
 
 </details>
 
@@ -348,7 +350,7 @@ Training prints its output directory. Each run starts a new network. Avoid runni
 To evaluate more games, replace `RUN_ID` and the filename with an existing checkpoint:
 
 ```sh
-./run.sh evaluate /Users/dasun/Home/data/snake-rl/RUN_ID/checkpoints/step-000100000.pt --episodes 100
+./run.sh evaluate "$SNAKE_RL_DATA_DIR/RUN_ID/checkpoints/step-000100000.pt" --episodes 100
 ```
 
 This prints individual scores and averages without exploration. Food seeds begin at 10,000; more games extend the same fixed sequence.
@@ -356,7 +358,7 @@ This prints individual scores and averages without exploration. Food seeds begin
 <details>
 <summary>Use a JSON configuration</summary>
 
-Save this as `/Users/dasun/Home/playground/snake-experiment.json`:
+Save this as `snake-experiment.json` in the project directory:
 
 ```json
 {
@@ -372,7 +374,7 @@ Save this as `/Users/dasun/Home/playground/snake-experiment.json`:
 Run:
 
 ```sh
-./run.sh train --config /Users/dasun/Home/playground/snake-experiment.json
+./run.sh train --config snake-experiment.json
 ```
 
 Omitted fields use their defaults. Change one setting, repeat with several seeds, and compare evaluation at similar training steps.
