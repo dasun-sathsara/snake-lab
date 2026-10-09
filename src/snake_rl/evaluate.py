@@ -14,12 +14,13 @@ from snake_rl.storage import load_checkpoint
 @torch.no_grad()
 def evaluate(network, size: int, episodes: int = 5, seed: int = 10_000, stopped=None) -> dict:
     scores, lengths = [], []
+    device = next(network.parameters()).device
     for episode in range(episodes):
         game = SnakeGame(size, seed + episode)
         while not game.done:
             if stopped and stopped():
                 return {"scores": scores, "mean_score": None, "mean_length": None}
-            state = torch.from_numpy(observation(game)).unsqueeze(0)
+            state = torch.from_numpy(observation(game)).unsqueeze(0).to(device)
             action = int(network(state).argmax(1))
             game.step(action)
         scores.append(game.score)

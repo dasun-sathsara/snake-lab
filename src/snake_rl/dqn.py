@@ -11,6 +11,17 @@ from snake_rl.qnet import QNetwork
 from snake_rl.replay import ReplayBuffer
 
 
+def resolve_device(name: str) -> torch.device:
+    """Turn the config's device name into the best available torch device."""
+    if name == "auto":
+        if torch.cuda.is_available():
+            return torch.device("cuda")
+        if torch.backends.mps.is_available():
+            return torch.device("mps")
+        return torch.device("cpu")
+    return torch.device(name)
+
+
 def bellman_targets(rewards, done, next_values, gamma):
     # A terminal transition has no future. Accidentally bootstrapping from a
     # freshly reset game is a common RL bug.
@@ -20,9 +31,10 @@ def bellman_targets(rewards, done, next_values, gamma):
 class DQNAgent:
     def __init__(self, config: TrainConfig):
         self.config = config
+        self.device = resolve_device(config.device)
         self.rng = random.Random(config.seed)
-        self.online = QNetwork(config.board_size)
-        self.target = QNetwork(config.board_size)
+        self.online = QNetwork(config.board_size).to(self.device)
+        self.target = QNetwork(config.board_size).to(self.device)
         self.target.load_state_dict(self.online.state_dict())
         self.target.eval()
         self.target.requires_grad_(False)
@@ -31,7 +43,8 @@ class DQNAgent:
 
     @torch.no_grad()
     def q_values(self, state: np.ndarray) -> np.ndarray:
-        return self.online(torch.from_numpy(state).unsqueeze(0))[0].numpy()
+        tensor = torch.from_numpy(state).unsqueeze(0).to(self.device)
+        return self.online(tensor)[0].cpu().numpy()
 
     def act(self, state: np.ndarray, epsilon: float) -> int:
         if self.rng.random() < epsilon:
@@ -40,6 +53,9 @@ class DQNAgent:
 
     def learn(self, replay: ReplayBuffer) -> dict[str, float]:
         states, actions, rewards, next_states, done = replay.sample(self.config.batch_size)
+        states, actions = states.to(self.device), actions.to(self.device)
+        rewards, next_states = rewards.to(self.device), next_states.to(self.device)
+        done = done.to(self.device)
         predicted = self.online(states).gather(1, actions[:, None]).squeeze(1)
         with torch.no_grad():
             if self.config.double_dqn:

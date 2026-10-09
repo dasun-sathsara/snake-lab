@@ -40,6 +40,12 @@ def load_checkpoint(path: Path):
 
     payload = torch.load(path, map_location="cpu", weights_only=True)
     network = QNetwork(payload["config"]["board_size"])
-    network.load_state_dict(payload["state_dict"])
+    try:
+        network.load_state_dict(payload["state_dict"])
+    except RuntimeError as error:
+        # An architecture change leaves older checkpoints with mismatched shapes.
+        raise RuntimeError(
+            f"Checkpoint {path.name} was trained with a different network; retrain it."
+        ) from error
     network.eval()
     return network, payload

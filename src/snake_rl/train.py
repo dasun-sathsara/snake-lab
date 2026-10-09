@@ -19,7 +19,7 @@ import numpy as np
 import torch
 
 from snake_rl.config import DATA_DIR, TrainConfig
-from snake_rl.dqn import DQNAgent
+from snake_rl.dqn import DQNAgent, resolve_device
 from snake_rl.engine import SnakeGame
 from snake_rl.evaluate import evaluate
 from snake_rl.replay import ReplayBuffer
@@ -35,9 +35,15 @@ def train(config: TrainConfig, run_dir: Path, stopped: Event, parent_pid: int | 
     random.seed(config.seed)
     np.random.seed(config.seed)
     torch.manual_seed(config.seed)
-    # Tiny batches on this CPU network benefit from avoiding thread dispatch costs.
-    torch.set_num_threads(1)
-    torch.use_deterministic_algorithms(True)
+    device = resolve_device(config.device)
+    if device.type == "cpu":
+        # Tiny batches on this CPU network benefit from avoiding thread dispatch costs.
+        torch.set_num_threads(1)
+        torch.use_deterministic_algorithms(True)
+    else:
+        # Deterministic kernels are slow or missing on GPU, and the tiny network
+        # leaves no softmax or reduction order to worry about.
+        print(f"Training on {device.type}.", flush=True)
     agent = DQNAgent(config)
     game = SnakeGame(config.board_size, config.seed)
     state = observation(game)
