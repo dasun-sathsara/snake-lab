@@ -1,0 +1,21 @@
+{
+  "board_size": 20,
+  "total_steps": 1000000,
+  "learning_rate": 0.0001,
+  "gamma": 0.99,
+  "batch_size": 256,
+  "replay_capacity": 100000,
+  "warmup_steps": 10000,
+  "train_every": 4,
+  "target_sync": 200,
+  "epsilon_start": 1.0,
+  "epsilon_end": 0.05,
+  "epsilon_decay_fraction": 0.2,
+  "checkpoint_every": 25000,
+  "evaluation_episodes": 10,
+  "double_dqn": true,
+  "shaping": true,
+  "render": false,
+  "seed": 42,
+  "device": "cuda"
+}

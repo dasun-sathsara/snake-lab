@@ -10,5 +10,7 @@ build/
 *.egg-info/
 runs/
 *.pt
+# Keep trained networks that ship with the repository.
+!models/*.pt
 *.mkv
 .DS_Store

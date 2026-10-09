@@ -13,13 +13,12 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.
 From the project directory, run:
 
 ```sh
-./run.sh setup
-./run.sh start
+./run.sh
 ```
 
-Open [localhost:8766](http://localhost:8766). Leave the terminal running while you use the app. Run `setup` once, and again when dependencies change. Use `start` for later sessions.
+Open [localhost:8766](http://localhost:8766). Leave the terminal running while you use the app. The launcher installs missing dependencies and refreshes UI dependencies when their lockfile changes. `./run.sh start` does the same thing. Use `./run.sh setup` if you want to reinstall dependencies explicitly.
 
-Python 3.13 is selected in `.python-version`; uv can install it during setup. Training runs on the CPU. A GPU is not required.
+Python 3.13 is selected in `.python-version`; uv can install it during setup. Training runs on the CPU by default, so a GPU is not required. Set `device` to `cuda` or `mps` in a JSON configuration to train on a GPU; `auto` picks the best one available.
 
 Press Ctrl+C in the terminal to stop the server. It asks an active training run to stop and save its current network.
 
@@ -45,6 +44,16 @@ A **checkpoint** is a saved network at a particular training step. The app saves
 You can leave **Hyperparameters** closed for now. These are settings you choose before training, such as how quickly the network changes.
 
 Each new training run starts a new network. Loading a checkpoint lets you watch it; it does not resume training. Runs remain available after reloading. Closing the browser does not stop training while the server stays open.
+
+## A trained checkpoint
+
+`models/snake-20x20-1m.pt` trained for 1,000,000 steps on 20 × 20 with [`experiments/20x20-1m.json`](experiments/20x20-1m.json). Over fifty greedy games it averaged 8.5 food, with a best of 29 and a median of 7.5.
+
+```sh
+./run.sh evaluate models/snake-20x20-1m.pt --episodes 50
+```
+
+[`models/README.md`](models/README.md) shows how to watch it in the app. It plays only on 20 × 20.
 
 ## How a move works
 
@@ -118,11 +127,11 @@ Q-values are predictions, not probabilities. Negative values are allowed; the nu
 <details>
 <summary>The layers in qnet.py</summary>
 
-Three convolutional layers produce 16, 32, then 32 channels using 3 × 3 neighborhoods. The last two move across the grid in two-cell increments, reducing its size.
+Four convolutional layers produce 32, 64, 64, then 64 channels using 3 × 3 neighborhoods. The second and third move across the grid in two-cell increments, reducing its size.
 
 Each is followed by **ReLU**, which replaces negative intermediate values with zero. This lets the network represent more complicated relationships than a single weighted sum.
 
-The remaining grids are flattened into a list, preserving positions. A 128-output layer and a final three-output layer combine that information into Q-values. The list length differs by board size, so checkpoints must play on their training size. The app selects it automatically.
+The remaining grids are flattened into a list, preserving positions. A 256-output layer and a final three-output layer combine that information into Q-values. The list length differs by board size, so checkpoints must play on their training size. The app selects it automatically.
 
 </details>
 
@@ -134,12 +143,14 @@ Feedback is called **reward**:
 
 | Outcome                               | Reward |
 | ------------------------------------- | -----: |
-| Normal move                           |      0 |
+| Normal move                           |  -0.01 |
 | Eat food                              |    +10 |
 | Collision or food timeout             |    -10 |
 | Eat the final food and fill the board |    +60 |
 
-Score counts food; reward teaches the network. The default **Reward shaping** option also adds a small distance-based signal, explained below.
+Score counts food; reward teaches the network. The small cost for moves without food discourages wasting time. It stays small so taking a safe detour remains possible. The default **Reward shaping** option also adds a distance-based signal, so the final training reward for a move can be positive or negative.
+
+Start a new training run to learn from changed rewards. Existing checkpoints retain the weights learned under their original rewards.
 
 The learner estimates immediate reward plus rewards that may follow later. Moving away from food can be useful if it avoids a trap. Learning this requires experience of what happens after the move.
 
@@ -152,11 +163,11 @@ Each training move follows this sequence:
 5. When an update is due, learn from a random group of remembered experiences.
 6. Reset after the game ends.
 
-**Replay memory** holds these experiences. Learning from a mixture of older moves avoids relying only on recent turns. It stores 10,000 moves by default, replacing the oldest when full.
+**Replay memory** holds these experiences. Learning from a mixture of older moves avoids relying only on recent turns. It stores 50,000 moves by default, replacing the oldest when full.
 
 The probability of choosing randomly is **epsilon**, written ε. It gradually falls from 100% to 5%. This **exploration** helps discover actions the network would otherwise never try. Playback and evaluation use 0%, always choosing the highest Q-value.
 
-The network collects 1,000 moves before updates begin. After that, it learns from 64 remembered moves every four game moves. A move and a weight update are different things.
+The network collects 5,000 moves before updates begin. After that, it learns from 128 remembered moves every four game moves. A move and a weight update are different things.
 
 This method is a **Deep Q-Network**, or **DQN**: a neural network learns Q-value predictions from experience. `train.py` runs the loop; `dqn.py` chooses actions and updates weights.
 
@@ -179,7 +190,7 @@ The target minus the prediction is the **temporal-difference error**, or TD erro
 
 PyTorch calculates how each weight contributed to the loss. These quantities are **gradients**. The **Adam optimizer** uses them to adjust weights. The learning rate sets the update scale. Gradient clipping limits unusually large gradients.
 
-Two network copies help stabilize learning. The **online network** receives updates. The **target network** estimates future values and receives a copy of the online weights every 500 updates.
+Two network copies help stabilize learning. The **online network** receives updates. The **target network** estimates future values and receives a copy of the online weights every 200 updates.
 
 With **Double DQN**, the online copy chooses the next action and the target copy estimates its value. Separating these roles helps reduce overestimation from both choosing and evaluating the same largest prediction.
 
@@ -188,7 +199,7 @@ With **Double DQN**, the online copy chooses the next action and the target copy
 <details>
 <summary>What reward shaping adds</summary>
 
-Food and death provide occasional feedback. Shaping adds feedback based on horizontal-plus-vertical distance to food, called Manhattan distance. `reward.py` calculates:
+The movement penalty charges for time. Shaping adds feedback based on horizontal-plus-vertical distance to food, called Manhattan distance. `reward.py` calculates:
 
 ```text
 potential = -distance_to_food / (2 × (board_size - 1))
@@ -203,7 +214,7 @@ This does not guarantee faster learning. Distance alone cannot tell whether appr
 
 ## Read the charts
 
-Start with **Evaluation**. Saved networks play without exploration, and the app reports average food over five fixed games by default. Five games are useful for comparison but cannot establish perfect or reliable play.
+Start with **Evaluation**. Saved networks play without exploration, and the app reports average food over ten fixed games by default. Five games are useful for comparison but cannot establish perfect or reliable play.
 
 **Mean score** averages the last 100 completed training games, or available games early on. These include random exploration, so their scores can differ from evaluation.
 
@@ -223,11 +234,11 @@ Defaults live in [`config.py`](src/snake_rl/config.py). Change one setting at a 
 | ------------------- | ------- | ------------------------------------------------------------------ |
 | Board               | 20 × 20 | Game size; 10 × 10 is a smaller task                               |
 | Steps               | 100,000 | Total game moves across all episodes                               |
-| Learning rate       | 0.0003  | Weight-update scale; larger is not automatically better            |
+| Learning rate       | 0.0001  | Weight-update scale; larger is not automatically better            |
 | Seed                | 42      | Starting random choices for food, weights, exploration, and replay |
 | Discount γ          | 0.99    | How much future rewards matter                                     |
-| Batch size          | 64      | Remembered moves used per update                                   |
-| Replay capacity     | 10,000  | Maximum experiences remembered                                     |
+| Batch size          | 128     | Remembered moves used per update                                   |
+| Replay capacity     | 50,000  | Maximum experiences remembered                                     |
 | Checkpoint interval | 10,000  | Moves between saved copies                                         |
 | Double DQN          | On      | Separate networks choose and value the next action during learning |
 | Reward shaping      | On      | Distance-based feedback                                            |
@@ -240,13 +251,14 @@ Viewing speed controls playback, not training. Rendering off avoids sampling, fi
 
 | Field                    | Default | Meaning                                       |
 | ------------------------ | ------- | --------------------------------------------- |
-| `warmup_steps`           | 1,000   | Gather moves before updates begin             |
+| `warmup_steps`           | 5,000   | Gather moves before updates begin             |
 | `train_every`            | 4       | Moves between updates                         |
-| `target_sync`            | 500     | Updates between copying target weights        |
+| `target_sync`            | 200     | Updates between copying target weights        |
 | `epsilon_start`          | 1.0     | Initial random-action probability             |
 | `epsilon_end`            | 0.05    | Final random-action probability               |
-| `epsilon_decay_fraction` | 0.8     | Reach final epsilon at 80% of the step budget |
-| `evaluation_episodes`    | 5       | Games per checkpoint evaluation               |
+| `epsilon_decay_fraction` | 0.2     | Reach final epsilon at 20% of the step budget |
+| `evaluation_episodes`    | 10      | Games per checkpoint evaluation               |
+| `device`                 | auto    | `auto`, `cpu`, `cuda`, or `mps`               |
 
 `TrainConfig` in `config.py` lists all fields and validates their values. The command-line section below shows how to load a JSON configuration.
 
@@ -276,7 +288,7 @@ Presentation lives in `src/snake_rl/web/`. `renderer.js` draws the game, `charts
 
 Two game loops use the same `SnakeGame` rules. The server runs manual play or saved-network playback. A separate training process collects experience and updates a network. Playing manually does not train it.
 
-The browser sends commands and receives positions and metrics. The training process writes progress to files; the server reads them and forwards updates. A separate process lets controls respond while training uses the CPU.
+The browser sends commands and receives positions and metrics. The training process writes progress to files; the server reads them and forwards updates. A separate process lets controls respond while training uses the CPU or GPU.
 
 | Technology            | Its job here                              |
 | --------------------- | ----------------------------------------- |
@@ -292,12 +304,18 @@ The browser sends commands and receives positions and metrics. The training proc
 
 An **HTTP request** asks for something and receives a response, such as starting training. A **WebSocket** stays connected so positions and metrics can arrive as they change. The HTTP API reference is at [localhost:8766/docs](http://localhost:8766/docs).
 
+## Train on a Colab GPU
+
+A GPU finishes long runs sooner. [`scripts/colab_train.py`](scripts/colab_train.py) starts a training run inside a Colab VM and reuses its CUDA build of PyTorch. [`scripts/README.md`](scripts/README.md) has the commands. Copy checkpoints back as they appear, because Colab reclaims a runtime whose kernel sits idle.
+
 ## Files and saved runs
 
 ```text
 ~/Home/code/snake-rl/                 Source, README, launcher, lockfiles
+~/Home/code/snake-rl/models/          Trained network and its configuration
+~/Home/code/snake-rl/experiments/     Example JSON configurations
 ~/Home/playground/snake-rl-runtime/   Python environment and UI dependencies
-~/Home/data/snake-rl/                Networks, settings, metrics, logs
+~/Home/data/snake-rl/                 Networks, settings, metrics, logs
 ```
 
 Each run has its own data directory. `config.json` stores settings, `status.json` stores progress, and `metrics.jsonl` stores chart history. Networks are in `checkpoints/*.pt`, indexed by `checkpoints.json`. `control.json` and `frame.json` carry rendering settings and samples. App-started runs also have `worker.log` for output and errors.
@@ -345,8 +363,9 @@ Save this as `/Users/dasun/Home/playground/snake-experiment.json`:
   "board_size": 20,
   "total_steps": 100000,
   "seed": 7,
-  "learning_rate": 0.0003,
-  "render": false
+  "learning_rate": 0.0001,
+  "render": false,
+  "device": "auto"
 }
 ```
 
@@ -366,7 +385,7 @@ Omitted fields use their defaults. Change one setting, repeat with several seeds
 | ------------------------------ | -------------------------------------------------------------------------- |
 | Port 8766 is occupied          | Run `PORT=8800 ./run.sh start` and open localhost:8800                     |
 | Charts or controls are missing | Run `./run.sh setup` again and reload                                      |
-| No loss yet                    | Wait for the first 1,000 moves                                             |
+| No loss yet                    | Wait for the first 5,000 moves                                             |
 | Training board jumps           | It shows samples; load a checkpoint for continuous play                    |
 | Snake circles without food     | Compare food scores and survival; longer survival alone is not improvement |
 | Training fails                 | Read that run's `worker.log` and `status.json`                             |
